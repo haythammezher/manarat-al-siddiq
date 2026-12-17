@@ -1,0 +1,126 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+const {BeirutPrayerTimes}=require('../web/prayer-times.js');
+const key='2026-12-16';
+const saved=[];
+const state={posts:[],events:[],kids:[],youth:[],women:[],volunteer:[],ramadan:[],sermons:[],library:[],broadcast:{state:'idle'},reading:{goal:4,days:{},juz:[],completed:0},reminders:{adhan:true,iqama:true,lead:5,device:false,fired:[],log:[]}};
+const nodes={};
+const ctx=vm.createContext({state,registered:[],session:{signedIn:false},connected:true,kindNames:{events:'أنشطة',sermons:'خطب',library:'مكتبة',kids:'براعم',volunteer:'تطوع'},prayerNames:['الفجر','الظهر','العصر','المغرب','العشاء'],BeirutPrayerTimes,dateKey:()=>key,esc:x=>String(x??'').replace(/[<>&"]/g,'_'),title:(a,b)=>a+b,card:(a,b)=>a+b,empty:x=>x,button:(p,t)=>p+':'+t,contacts:()=>'',tracker:()=>'',prayerPanel:()=>'',safeURL:x=>typeof x==='string'&&x.startsWith('https://'),schedule:d=>({...BeirutPrayerTimes.calculate(d),iqama:['06:00','','','','']}),save:()=>saved.push('save'),toast:t=>saved.push(t),$:s=>nodes[s],TextEncoder,Date,Intl});
+vm.runInContext(fs.readFileSync('web/v3.js','utf8'),ctx);
+const run=x=>vm.runInContext(x,ctx);
+assert.equal(run('hijriParts("2026-12-16").month'),7);
+assert.match(run('hijriText("2026-12-16")'),/رجب/);
+assert.equal(run('monthShift("2026-12",1)'),'2027-01');
+assert.equal(run('monthShift("2026-01",-1)'),'2025-12');
+assert.match(run('calendarPage()'),/التقويم الهجري الحسابي التقريبي/);
+assert.match(run('calendarPage()'),/2026-12-16/);
+assert.match(run('readingPage()'),/0 \/ 30 جزءًا/);
+assert.match(run('readingPage()'),/data-juz="30"/);
+run('let wTest=readingState();wTest.juz=[1,2,2,31];wTest.days[dateKey()]=8;saveReading(wTest)');
+assert.equal(run('readingState().juz.length'),2);
+assert.equal(run('loggedPages(readingState(),dateKey())'),8);
+assert.match(run('readingMini()'),/8 \/ 4 صفحات اليوم/);
+assert.match(run('broadcastCard()'),/لا يوجد بث معلن/);
+state.broadcast={state:'live',title:'البث الاختباري',url:'https://youtu.be/test',date:key,time:'12:00'};
+assert.match(run('broadcastCard()'),/البث الاختباري/);
+assert.match(run('broadcastCard()'),/مشاهدة البث/);
+state.events=[{kind:'events',id:'class1',category:'quran_class',title:'حلقة قرآن',date:key,capacity:2,registration_count:2}];
+assert.match(run('classesPage()'),/اكتملت المقاعد/);
+assert.match(run('calendarPage()'),/حلقة قرآن/);
+state.sermons=[{kind:'sermons',id:'s1',title:'خطبة الصبر',category:'khutbah',date:key,url:'https://www.youtube.com/watch?v=test',body:'اختبار'}];
+assert.match(run('archiveResult()'),/خطبة الصبر/);
+run("archiveSearch='غير موجود'");assert.match(run('archiveResult()'),/لا توجد نتائج/);
+run("archiveSearch='';archiveKind='lesson'");assert.match(run('archiveResult()'),/لا توجد نتائج/);
+assert.equal(run('reminderEvents(dateKey(),reminderPrefs()).length'),6);
+const due=run("reminderEvents(dateKey(),reminderPrefs()).find(x=>x.key.includes('iqama')).notifyAt");
+run('tickPrayerReminders('+due+')');
+const fired=run('reminderPrefs().fired.length');assert.ok(fired>=1);
+run('tickPrayerReminders('+due+')');assert.equal(run('reminderPrefs().fired.length'),fired);
+const ics=run('prayerCalendarText(Date.parse("2026-12-16T00:00:00Z"))');
+assert.match(ics,/BEGIN:VCALENDAR\r\n/);assert.match(ics,/BEGIN:VEVENT\r\n/);assert.match(ics,/TRIGGER:-PT5M/);assert.match(ics,/DTSTART:\d{8}T\d{6}Z/);
+for(const line of ics.split('\r\n')) assert.ok(Buffer.byteLength(line,'utf8')<=75);
+assert.match(run('prayerReminderCard()'),/أثناء فتح التطبيق/);
+// Prayer approach: separate advance and at-time alarms; one per phase.
+state.reminders={adhan:true,iqama:false,lead:10,atTime:true,device:false,fired:[],log:[]};
+const events=run('reminderEvents(dateKey(),reminderPrefs())');
+const fajr=events[0];
+assert.equal(events.length,5);
+assert.equal(run('reminderAlerts(dateKey(),reminderPrefs()).length'),10);
+assert.equal(fajr.start-fajr.notifyAt,600000);
+assert.equal(new Date(fajr.start).toISOString().slice(11,16),fajr.time.split(':').map(Number).map((v,i)=>i===0?String((v+22)%24).padStart(2,'0'):String(v).padStart(2,'0')).join(':')); // Beirut UTC+2 in December
+run('tickPrayerReminders('+(fajr.start-3*60000)+')');
+assert.equal(state.reminders.fired.length,1);
+assert.match(state.reminders.log[0].title,/بعد 3 دقائق/);
+run('tickPrayerReminders('+(fajr.start-2*60000)+')');
+assert.equal(state.reminders.fired.length,1);
+run('tickPrayerReminders('+fajr.start+')');
+assert.equal(state.reminders.fired.length,2);
+assert.match(state.reminders.log[1].title,/حان موعد أذان الفجر/);
+run('tickPrayerReminders('+(fajr.start+1000)+')');
+assert.equal(state.reminders.fired.length,2);
+assert.match(run('prayerAlertQuick()'),/تنبيه اقتراب الصلاة/);
+assert.match(run('prayerReminderCard()'),/value="30"/);
+assert.match(run('prayerReminderCard()'),/تنبيه إضافي/);
+const monthCalendar=run('prayerCalendarText(Date.parse("2026-12-16T00:00:00Z"),30)');
+assert.equal((monthCalendar.match(/BEGIN:VEVENT/g)||[]).length,150);
+assert.equal((monthCalendar.match(/TRIGGER:-PT10M/g)||[]).length,150);
+assert.equal((monthCalendar.match(/TRIGGER:PT0M/g)||[]).length,150);
+const weekCalendar=run('prayerCalendarText(Date.parse("2026-12-16T00:00:00Z"),7)');
+assert.equal((weekCalendar.match(/BEGIN:VEVENT/g)||[]).length,35);
+state.reminders={adhan:false,iqama:false,lead:10,device:false,fired:[],log:[]};
+run('tickPrayerReminders('+fajr.notifyAt+')');
+assert.equal(state.reminders.fired.length,0);
+assert.match(run('prayerAlertQuick()'),/تفعيل التنبيه/);
+assert.match(run('prayerCalendarText(Date.parse("2026-12-16T00:00:00Z"),7)'),/TRIGGER:-PT10M/);
+state.reminders={adhan:true,iqama:false,lead:999,device:false,fired:[],log:[]};
+assert.equal(run('reminderPrefs().lead'),10);
+console.log('PASS: advance alert, late-open catch-up, extra on-time alert, deduplication, opted-out behavior and 7/30-day calendar alarms.');
+
+console.log('PASS: V3 calendar dates, class capacities, broadcast status, archive filters, personal wird/khatmah progress, reminder scheduling and valid iCalendar export.');
+// Boot the actual application scripts in their HTML order and exercise every page's render.
+const domNodes=new Map(),listeners={};
+function mockNode(selector){
+ if(!domNodes.has(selector))domNodes.set(selector,{innerHTML:'',textContent:'',hidden:false,value:selector==='#prayerMonth'?'2026-12':selector==='#viewDay'?'2026-12-16':'',dataset:{},style:{setProperty(){}},classList:{toggle(){},add(){},remove(){}},focus(){},scrollIntoView(){},matches(){return false}});
+ return domNodes.get(selector);
+}
+const doc={querySelector:mockNode,body:mockNode('body'),addEventListener(name,fn){(listeners[name]||=[]).push(fn)},visibilityState:'visible',activeElement:null,getElementById:id=>mockNode('#'+id),querySelectorAll:()=>[]};
+const livePayload={version:'3.1',role:'guest',signedIn:false,content:[],prayers:{},registered:[],broadcast:{state:'idle'}};
+const boot=vm.createContext({document:doc,window:null,location:{hash:'',origin:'https://example.test'},navigator:{},localStorage:{getItem(){return null},setItem(){}},fetch:async()=>({ok:true,json:async()=>livePayload}),Date,Intl,URL,TextEncoder,setInterval(){},setTimeout(){},clearTimeout(){},confirm:()=>true,console,addEventListener(){},scrollTo(){}});
+boot.window=boot;
+for(const script of ['prayer-times.js','quran-reader.js','v3.js','adhkar.js','media.js','app.js'])vm.runInContext(fs.readFileSync('web/'+script,'utf8'),boot,{filename:script});
+await new Promise(resolve=>setImmediate(resolve));
+for(const page of ['home','worship','prayers','quran','media','mediaadmin','reading','adhkar','morning','evening','sleep','ruqyah','reminders','calendar','classes','qibla','tasbeeh','sermons','events','imam','community','mosque','more','kids','youth','women','library','volunteer','charity','ramadan','display','settings','assistant','notifications','questions','admin']){
+ vm.runInContext("current="+JSON.stringify(page)+";render()",boot);
+ assert.ok(mockNode('#content').innerHTML.length>100,'Render failed: '+page);
+}
+vm.runInContext("session={signedIn:true,role:'owner'};initialLoad=false;adminData={content:[],counts:[],invites:[],members:[],logs:[],stats:{registrations:0,participants:0,quranClasses:0,prayerDays:0,byKind:[]},broadcast:{state:'idle'}};current='admin';render()",boot);
+assert.match(mockNode('#content').innerHTML,/إدارة البث المباشر/);
+assert.match(mockNode('#content').innerHTML,/التصنيف/);
+assert.match(mockNode('#content').innerHTML,/إحصائيات الخدمات/);
+vm.runInContext("current='home';render()",boot);
+for(const x of ['مع إمام المسجد','مواقيت الصلاة','وردي وختمتي','حلقات القرآن','تنبيهات الصلاة','بث المسجد','تثبيت التطبيق'])assert.ok(mockNode('#content').innerHTML.includes(x),x);
+console.log('PASS: application bootstrap and all public/administrative page renders.');
+
+// Media library renders public items and a staff-only upload/approval view.
+const mediaExample={id:'12345678-1234-1234-1234-123456789abc',title:'محاضرة اختبار',body:'وصف اختبار',speaker:'محاضر اختبار',category:'lecture',date:'2026-12-17',kind:'video',filename:'test.mp4',size:1048576,status:'published'};
+boot.mediaExample=mediaExample;
+vm.runInContext("mediaRows=[mediaExample];current='media';render()",boot);
+assert.match(mockNode('#content').innerHTML,/محاضرة اختبار/);
+assert.match(mockNode('#content').innerHTML,/تحميل الملف/);
+assert.match(mockNode('#content').innerHTML,/data-media-play/);
+vm.runInContext("session={signedIn:true,role:'imam'};initialLoad=false;mediaAdminData={items:[{...mediaExample,status:'review'}],used:1048576,limit:3221225472};current='mediaadmin';render()",boot);
+assert.match(mockNode('#content').innerHTML,/رفع الملف للمراجعة/);
+assert.match(mockNode('#content').innerHTML,/اعتماد ونشر/);
+vm.runInContext("session={signedIn:false,role:'guest'};current='mediaadmin';render()",boot);
+assert.doesNotMatch(mockNode('#content').innerHTML,/mediaUploadForm/);
+console.log('PASS: media public list, download and playback controls, staff upload and imam approval view.');
+
+assert.equal(vm.runInContext('normalizeInviteEmail("  Mosque \u200e@Gmail.com ")',boot),'mosque@gmail.com');
+assert.equal(vm.runInContext('validInviteEmail("mosque@gmail.com")',boot),true);
+assert.equal(vm.runInContext('validInviteEmail("mosque..test@gmail.com")',boot),false);
+assert.equal(vm.runInContext('validInviteEmail("mosque@gmail..com")',boot),false);
+assert.equal(vm.runInContext('validInviteEmail("mosque @gmail.com")',boot),false);
+console.log('PASS: pasted email cleanup and email validation.');

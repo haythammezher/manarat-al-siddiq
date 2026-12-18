@@ -104,6 +104,30 @@ vm.runInContext("current='home';render()",boot);
 for(const x of ['مع إمام المسجد','مواقيت الصلاة','وردي وختمتي','حلقات القرآن','تنبيهات الصلاة','بث المسجد','تثبيت التطبيق'])assert.ok(mockNode('#content').innerHTML.includes(x),x);
 console.log('PASS: application bootstrap and all public/administrative page renders.');
 
+// Dashboard priorities, available staff quick actions, and content filter.
+assert.match(mockNode('#content').innerHTML,/dashboard-prayers/);
+assert.match(mockNode('#content').innerHTML,/dashboard-services/);
+assert.ok(mockNode('#content').innerHTML.indexOf('dashboard-prayers')<mockNode('#content').innerHTML.indexOf('dashboard-services'));
+vm.runInContext("session={signedIn:true,role:'owner'};adminData.content=[{id:'x',kind:'posts',status:'published',title:'إعلان',body:'أهلاً',date:'2026-12-16'},{id:'y',kind:'sermons',status:'review',title:'درس',body:'مراجعة',date:'2026-12-16'}];current='admin';render()",boot);
+assert.match(mockNode('#content').innerHTML,/data-admin-jump="permissions"/);
+assert.match(mockNode('#content').innerHTML,/id="adminContentSearch"/);
+assert.match(mockNode('#content').innerHTML,/data-page="mediaadmin"/);
+const filterItems=[{dataset:{contentStatus:'published',contentQuery:'إعلان أهلاً'},hidden:false},{dataset:{contentStatus:'review',contentQuery:'درس مراجعة'},hidden:false}];
+doc.querySelectorAll=selector=>selector==='.admin-content-item'?filterItems:[];
+mockNode('#adminContentSearch').value='درس';mockNode('#adminContentStatus').value='all';
+vm.runInContext('filterAdminContent()',boot);
+assert.equal(filterItems[0].hidden,true);assert.equal(filterItems[1].hidden,false);
+mockNode('#adminContentSearch').value='';mockNode('#adminContentStatus').value='published';
+vm.runInContext('filterAdminContent()',boot);
+assert.equal(filterItems[0].hidden,false);assert.equal(filterItems[1].hidden,true);
+doc.querySelectorAll=()=>[];
+vm.runInContext("session={signedIn:true,role:'imam'};render()",boot);
+assert.match(mockNode('#content').innerHTML,/data-admin-jump="questions"/);
+assert.doesNotMatch(mockNode('#content').innerHTML,/data-admin-jump="permissions"|data-admin-jump="prayer"|data-content-query="إعلان/);
+vm.runInContext("session={signedIn:false,role:'guest'};render()",boot);
+assert.doesNotMatch(mockNode('#content').innerHTML,/admin-actions|adminContentSearch/);
+console.log('PASS: dashboard service priority, role-aware quick actions, content filtering and access guards.');
+
 // Media library renders public items and a staff-only upload/approval view.
 const mediaExample={id:'12345678-1234-1234-1234-123456789abc',title:'محاضرة اختبار',body:'وصف اختبار',speaker:'محاضر اختبار',category:'lecture',date:'2026-12-17',kind:'video',filename:'test.mp4',size:1048576,status:'published'};
 boot.mediaExample=mediaExample;

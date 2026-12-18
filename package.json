@@ -1,9 +1,11 @@
 {
   "name": "manarat-al-siddiq",
-  "version": "3.3.1",
+  "version": "3.4.0",
   "private": true,
   "description": "Manarat Al-Siddiq — Arabic mosque PWA",
-  "engines": {"node": ">=24"},
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node scripts/build.mjs && node tests/api.test.mjs && node tests/quran-reader.test.mjs && node tests/v3.test.mjs && node tests/adhkar.test.mjs && node tests/media.test.mjs"

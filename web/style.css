@@ -219,3 +219,21 @@ body.dark .dashboard-service:nth-child(4n+2) .dashboard-service-icon{background:
 }
 @media(max-width:365px){.dashboard-service{flex-direction:column;align-items:flex-start;gap:6px}.dashboard-prayers .prayer small{font-size:11px}.dashboard-prayers .prayer b{font-size:13px}.dashboard-hero h1{font-size:23px}}
 body.large .dashboard-service b,body.large .dashboard-service small,body.large .admin-jump{font-size:17px}
+/* Keep primary services nearer the top of the dashboard. */
+.dashboard-prayers .prayer-alert-quick{flex-direction:row;align-items:center;justify-content:space-between;gap:14px;padding:11px 14px}
+.dashboard-prayers .prayer-alert-copy{gap:2px;min-width:0}
+.dashboard-prayers .prayer-alert-copy>b{font-size:16px}
+.dashboard-prayers .prayer-alert-copy>small{font-size:13px}
+.dashboard-prayers .prayer-alert-quick .row{justify-content:flex-end}
+.dashboard-prayers .prayer-alert-quick .button{min-height:41px;font-size:14px;padding:8px 14px}
+@media(min-width:701px){
+ .dashboard-hero{min-height:190px}
+ .dashboard-hero .hero-copy{padding-block:23px}
+ .dashboard-hero .dashboard-date{display:none}
+ .dashboard-hero h1{margin-bottom:13px}
+}
+@media(max-width:700px){
+ .dashboard-prayers .prayer-alert-quick{flex-direction:column;align-items:stretch;gap:8px;padding:11px}
+ .dashboard-prayers .prayer-alert-quick .row{justify-content:stretch;gap:7px}
+ .dashboard-prayers .prayer-alert-quick .button{flex:1;padding:7px 9px;font-size:13px}
+}
